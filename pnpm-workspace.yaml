@@ -1,0 +1,10 @@
+packages: ['.']
+allowBuilds:
+  esbuild: true
+  workerd: false
+onlyBuiltDependencies:
+  - esbuild
+
+verifyDepsBeforeRun: false
+
+autoInstallPeers: false

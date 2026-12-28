@@ -1,0 +1,24 @@
+{
+  "name": "sora-machi",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@line/liff": "^2.32.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "cf": "^1.4.0",
+    "react-icons": "^5.7.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "vite --port 5331 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5331 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}
