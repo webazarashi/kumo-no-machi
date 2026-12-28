@@ -49,7 +49,7 @@ export function removeSlot(index: number) {
 }
 export const liffId = import.meta.env.VITE_LIFF_ID
 export function shareUrl(t: Town) {
-  return location.origin + location.pathname + '#' + encode(t)
+  return document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href + '#' + encode(t)
 }
 export async function send(t: Town, line: boolean) {
   const url = shareUrl(t)
