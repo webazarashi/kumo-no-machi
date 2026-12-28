@@ -82,8 +82,10 @@ function bounds(p: Part) {
   if (p.shape === Mesh.Dome) p = { ...p, pos: [p.pos[0], p.pos[1] + y / 2, p.pos[2]] }
   const c = Math.abs(Math.cos(p.roll)),
     s = Math.abs(Math.sin(p.roll))
-  const dim = [x * c + y * s, y * c + x * s, z]
-  if (Math.abs(Math.sin(p.yaw)) > 0.9) dim.reverse()
+  const width = x * c + y * s
+  const a = Math.abs(Math.cos(p.yaw)),
+    b = Math.abs(Math.sin(p.yaw))
+  const dim = [width * a + z * b, y * c + x * s, width * b + z * a]
   return { p, dim }
 }
 function detached(ps: Part[]) {
@@ -118,6 +120,7 @@ describe('共有と上限', () => {
     const code = url.hash.slice(1)
     const town = decode(code)!
     expect(town).toEqual({
+      version: 1,
       seed: 7853,
       place: 0,
       time: 1,
@@ -287,4 +290,155 @@ test('低モーションでは一括表示、通常時は土台を最初に分�
   g.plan(starter(), 2, true)
   while (g.remaining) g.advance(true)
   expect(g.until).toBe(2)
+})
+
+function dense(place = 0, seed = 7853): Town {
+  const mask = new Set<number>()
+  for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) mask.add(cell(i, j))
+  return { ...starter(), mask, place, seed }
+}
+describe('通りと棟', () => {
+  test('v2 は塗った順番が違っても初回生成と共有 URL の街が一致する', () => {
+    for (let place = 0; place < 3; place++) {
+      const t = dense(place)
+      expect(t.version).toBe(2)
+      const code = encode(t)
+      t.mask = new Set([...t.mask].reverse())
+      expect(parts(decode(code)!)).toEqual(parts(t))
+      const lots = [...rooms(t).values()]
+      expect(lots.some((r) => r.plot?.span === 2)).toBe(true)
+      expect(lots.some((r) => r.plot?.court)).toBe(true)
+      expect(lots.some((r) => r.plot?.steps)).toBe(true)
+      expect(lots.filter((r) => r.crown === 1).length).toBeGreaterThan(0)
+      expect(lots.filter((r) => r.crown === 1).length).toBeLessThanOrEqual(2)
+    }
+  })
+  test('部分的な消去と描き足しは離れた棟を建て直さない', () => {
+    const t = dense(),
+      g = new Growth()
+    g.plan(t, 0)
+    g.advance(true, 1000)
+    const original = new Map(g.blocks)
+    const missing = cell(2, 2)
+    t.mask.delete(missing)
+    g.plan(t, 1)
+    g.advance(true, 1000)
+    const same = [...g.blocks.values()].filter((b) => original.get(b.room.key) === b)
+    expect(same.length / original.size).toBeGreaterThan(0.8)
+    expect(g.blocks.has(missing + 4096)).toBe(false)
+    expect(
+      [...g.blocks.values()].sort((a, b) => a.room.key - b.room.key).flatMap((b) => b.parts),
+    ).toEqual(parts(t))
+    t.mask.add(missing)
+    g.plan(t, 2)
+    g.advance(true, 1000)
+    expect(
+      [...g.blocks.values()].sort((a, b) => a.room.key - b.room.key).flatMap((b) => b.parts),
+    ).toEqual(parts(t))
+    for (const b of same) expect(g.blocks.get(b.room.key)).toBe(b)
+  })
+  test('建具・緑・屋根が足場から離れない', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const t = dense(seed % 3, seed)
+      for (const r of rooms(t).values()) {
+        const pieces = build(t, r)
+        const loose = detached(pieces)
+        if (loose.length)
+          throw Error(
+            JSON.stringify({ seed, x: r.x, y: r.y, z: r.z, plot: r.plot, loose: loose.slice(0, 3) }),
+          )
+      }
+    }
+  })
+  test('段差のある通りは隣の踊り場まで届き、棟と階段が敷地内に収まる', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const t = dense(seed % 3, seed)
+      const lots = [...rooms(t).values()].filter((r) => r.plot)
+      for (const r of lots) {
+        const p = r.plot!
+        if (p.steps) {
+          const other = lots.find(
+            (b) =>
+              b.z === r.z &&
+              b.y === r.y + 1 &&
+              b.x <= r.x + p.steps &&
+              b.x + b.plot!.span > r.x + p.steps,
+          )
+          expect(other?.plot?.landing).toBeTruthy()
+          expect(p.lane + 0.23).toBeLessThanOrEqual(other!.plot!.depth)
+        }
+        for (const part of build(t, r)) {
+          const { pos, size } = part
+          if (
+            size.some((n) => n <= 0) ||
+            pos[0] < (r.x - 0.55) * W ||
+            pos[0] > (r.x + p.span - 0.45) * W ||
+            pos[1] < r.y - 1.22 ||
+            pos[1] > r.y + p.height - 0.32 ||
+            Math.abs(pos[2]) > D / 2 + p.depth + 0.06
+          )
+            throw Error(JSON.stringify({ r, part }))
+        }
+      }
+    }
+  })
+  test('旧版と同じ種・同じ形でも版を切り替えたら古い棟を残さない', () => {
+    const t = dense(),
+      g = new Growth()
+    const v1 = { ...t, version: undefined }
+    expect(decode(encode(v1))!.version).toBe(1)
+    g.plan(v1, 0)
+    g.advance(true, 1000)
+    g.plan(t, 1)
+    g.advance(true, 1000)
+    expect(
+      [...g.blocks.values()].sort((a, b) => a.room.key - b.room.key).flatMap((b) => b.parts),
+    ).toEqual(parts(t))
+  })
+})
+
+test('棟の上層と連棟の右半分を区画ごとに消せる', async () => {
+  const { hit, home } = await import('../src/view')
+  const t = dense()
+  const room = [...rooms(t).values()].find((r) => r.plot?.span === 2 && r.z === 1 && r.plot.height >= 2)!
+  const blocks = [{ room, born: 0, parts: build(t, room) }]
+  const v = { ...home(), pitch: 0, yaw: 0 }
+  for (let side = 0; side < 2; side++)
+    for (let y = room.y; y < room.y + room.plot!.height; y++) {
+      const x = room.x + side
+      expect(hit(blocks, v, x * W, y)).toMatchObject({ x, y })
+    }
+})
+
+test('外周の描き足しと消去後も、離れた棟と細い橋の接続が保たれる', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const t = dense(seed % 3, seed)
+    for (let y = -6; y < 6; y++) for (let x = 3; x < 6; x++) t.mask.delete(cell(x, y))
+    for (let x = 3; x <= 9; x++) t.mask.add(cell(x, 0))
+    const g = new Growth()
+    g.plan(t, 0)
+    g.advance(true, 1000)
+    const old = new Map(g.blocks)
+    for (const erase of [false, true]) {
+      dab(t.mask, 3, 3, 1.2, erase)
+      g.plan(t, 1)
+      while (g.remaining) g.advance(true)
+      for (const [key, b] of old) if (b.room.x <= -4) expect(g.blocks.get(key) === b).toBe(true)
+      for (let x = 4; x < 9; x++) {
+        const bridge = g.blocks.get(4096 + cell(x, 0))!
+        expect(bridge.room.bridge).toBe(true)
+        for (const d of [-1, 1]) {
+          expect(g.blocks.has(4096 + cell(x + d, 0))).toBe(true)
+          expect(bridge.parts.some((p) => d * (p.pos[0] - x * W) + p.size[0] / 2 >= W / 2)).toBe(true)
+        }
+      }
+    }
+  }
+})
+
+test('未知の版は拒否し、v1 を編集しても版が変わらない', () => {
+  const t = decode('EQRXAAAerYpwAV4EWwZaBlsEXQIf')!
+  dab(t.mask, 4, 2, 1, false)
+  expect(decode(encode(t))?.version).toBe(1)
+  expect(decode('MQRXAAAerYpwAV4EWwZaBlsEXQIf')).toBeNull()
 })

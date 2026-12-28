@@ -1,14 +1,15 @@
+import { streets, type Plot } from './streets'
+import { cell, col, row } from './grid'
+export { cell, col, row }
+
 export const W = 1.26,
   D = 1.22,
   LIMIT = 144,
   PART_LIMIT = 36000
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
-export const cell = (x: number, y: number) =>
-  x < -16 || x >= 16 || y < -24 || y >= 24 ? -1 : (y + 24) * 32 + x + 16
-export const col = (id: number) => (id % 32) - 16
-export const row = (id: number) => (id >> 5) - 24
 
 export interface Town {
+  version?: 1 | 2
   mask: Set<number>
   seed: number
   place: number
@@ -32,7 +33,7 @@ export function starter(): Town {
   ].forEach(([y, a, b]) => {
     for (let x = a; x <= b; x++) mask.add(cell(x, y))
   })
-  return { mask, seed: 7853, place: 0, time: 1, style: 0, age: 4, light: 5, green: 7 }
+  return { version: 2, mask, seed: 7853, place: 0, time: 1, style: 0, age: 4, light: 5, green: 7 }
 }
 
 export function hash(seed: number, x: number, y: number, z = 0) {
@@ -67,7 +68,7 @@ export function dab(mask: Set<number>, x: number, y: number, r: number, erase: b
 export function encode(t: Town) {
   const { mask, seed, place, time, style, age, light, green } = t
   const bytes = [
-    16 | (place << 2) | time,
+    ((t.version ?? 1) << 4) | (place << 2) | time,
     (style << 7) | age,
     (light << 4) | green,
     seed >>> 24,
@@ -103,7 +104,8 @@ export function decode(s: string): Town | null {
       age = a[1] & 127,
       green = a[2] & 15,
       light = a[2] >> 4
-    if (a[0] >> 4 !== 1 || place > 2 || Math.max(age, green, light) > 10) return null
+    const version = a[0] >> 4
+    if ((version !== 1 && version !== 2) || place > 2 || Math.max(age, green, light) > 10) return null
     const mask = new Set<number>()
     let last = -1
     for (let i = 7; i < a.length;) {
@@ -116,7 +118,8 @@ export function decode(s: string): Town | null {
       for (let k = 0; k < len; k++) mask.add(last + k)
       last += len - 1
     }
-    const t = {
+    const t: Town = {
+      version,
       mask,
       seed: new DataView(a.buffer).getUint32(3),
       place,
@@ -133,6 +136,9 @@ export function decode(s: string): Town | null {
 }
 
 export interface Room {
+  plot?: Plot
+  crown?: number
+  loggia?: boolean
   x: number
   y: number
   z: number
@@ -149,7 +155,7 @@ export interface Room {
   aboveRight: boolean
   terrace: boolean
   stairs: number
-  signature: number
+  signature: number | string
   headroom: number
   clearance: number
   recess: number
@@ -164,11 +170,18 @@ export function rooms(t: Town) {
     hash(t.seed & 65535, ((x + offsetX) << 24) >> 24, ((y + offsetY) << 24) >> 24, z)
   const at = (x: number, y: number, z: number) => (z + 2) * 2048 + cell(x, y)
   const has = (x: number, y: number, z: number) => volume.has(at(x, y, z))
-  for (const id of t.mask) {
+  const plan = t.version === 2 ? streets(t, noise, at) : undefined
+  for (const id of plan?.mask ?? t.mask) {
     const x = col(id),
       y = row(id)
     volume.add(at(x, y, 0))
-    const solid = (i: number, j: number) => Number(t.mask.has(cell(i, j)))
+    // Reserve the whole lot for adjacency checks. Only its anchor emits geometry.
+    if (plan?.wide.has(id)) {
+      volume.add(at(x, y, 1))
+      volume.add(at(x, y, -1))
+      continue
+    }
+    const solid = (i: number, j: number) => Number((plan?.mask ?? t.mask).has(cell(i, j)))
     const width = solid(x - 1, y) + solid(x + 1, y)
     const below = solid(x, y - 1),
       above = solid(x, y + 1)
@@ -187,6 +200,8 @@ export function rooms(t: Town) {
     const x = col(key % 2048),
       y = row(key % 2048),
       z = (key >> 11) - 2
+    const plot = plan?.plots.get(key)
+    if (z && !plot && plan?.wide.has(key % 2048)) continue
     const top = !has(x, y + 1, z),
       bottom = !has(x, y - 1, z),
       front = !has(x, y, z + 1),
@@ -210,6 +225,9 @@ export function rooms(t: Town) {
       4 * Number(has(x + 1, y, z - 1)) +
       8 * Number(has(x - 1, y, z - 1))
     const stairs =
+      !plot &&
+      !plan?.wide.has(key % 2048) &&
+      (!z || !plan?.wide.has(cell(x + (aboveLeft ? -1 : 1), y + 1))) &&
       headroom >= 3 &&
       top &&
       !bridge &&
@@ -237,6 +255,16 @@ export function rooms(t: Town) {
       !!stairs,
     ].reduce((a, b) => a * 2 + Number(b), 0)
     result.set(key, {
+      plot,
+      crown: !z && top ? plan?.crowns.get(key % 2048) : undefined,
+      loggia:
+        !!plan &&
+        !plot &&
+        !top &&
+        !bottom &&
+        (front || back) &&
+        (left || right) &&
+        (y + 24 + noise(x, 0, 47 * z)) % 4 === 0,
       key,
       x,
       y,
@@ -265,7 +293,12 @@ export function rooms(t: Town) {
       const next = result.get(at(r.x + r.stairs, r.y + 1, r.z))!
       next.landing |= r.stairs > 0 ? 1 : 2
     }
-  for (const r of result.values()) r.signature = r.signature * 4 + r.landing
+  for (const r of result.values()) {
+    r.signature = Number(r.signature) * 4 + r.landing
+    if (r.plot) r.signature = JSON.stringify(r.plot)
+    else if (r.crown) r.signature = r.signature + '/' + r.crown
+    else if (r.loggia) r.signature = r.signature + '/garden'
+  }
   return result
 }
 

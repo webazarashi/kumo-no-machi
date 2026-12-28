@@ -1,5 +1,5 @@
 import type { Block } from './model'
-import { W, D, col, row, type Town } from './town'
+import { W, D, clamp, col, row, type Town } from './town'
 
 export interface View {
   yaw: number
@@ -104,18 +104,29 @@ export function hit(blocks: Iterable<Block>, v: View, u: number, h: number) {
   let closest = Infinity,
     point = null
   for (const { room: r } of blocks) {
-    const x = r.x * W,
-      z = r.z * D,
-      depth = z * c - x * s
-    const dx = x * c + z * s - u
-    const dy = a * r.y - b * depth - h
-    const dyLimit = r.top && r.left && r.right ? 2.15 : r.top ? 0.81 : 0.54
-    const offY = Math.max(0, dy - (r.bottom ? 1.21 : 0.52), -dy - dyLimit)
-    const dist = Math.hypot(dx, offY)
-    const score = dist - 0.15 * depth + Math.abs(dy) * 0.15
-    if (dist < 0.81 && score < closest) {
-      point = r
-      closest = score
+    // A whole building grows as one block, but the eraser still edits individual cells.
+    const p = r.plot
+    const z = p ? r.z * (D * 0.5 + p.lane - (p.court ? 0.26 : 0.71)) : r.z * D
+    for (let i = 0; i < (p?.span ?? 1); i++) {
+      const x = (r.x + i) * W,
+        depth = z * c - x * s
+      const level = p ? clamp(Math.round((h + b * depth) / a) - r.y, 0, p.height - 1) : 0
+      const dx = x * c + z * s - u
+      const dy = a * (r.y + level) - b * depth - h
+      const dyLimit = p
+        ? 0.54
+        : r.crown === 1 || (r.top && r.left && r.right)
+          ? 2.15
+          : r.top
+            ? 0.81
+            : 0.54
+      const offY = Math.max(0, dy - (r.bottom ? 1.21 : 0.52), -dy - dyLimit)
+      const dist = Math.hypot(dx, offY)
+      const score = dist - 0.15 * depth + Math.abs(dy) * 0.15
+      if (dist < 0.81 && score < closest) {
+        point = p ? { x: r.x + i, y: r.y + level } : r
+        closest = score
+      }
     }
   }
   return point

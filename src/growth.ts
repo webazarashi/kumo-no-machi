@@ -17,7 +17,7 @@ export class Growth {
     return this.pending.length
   }
   plan(t: Town, now: number, replay = false) {
-    const key = [t.seed, t.place, t.green].join()
+    const key = [t.version ?? 1, t.seed, t.place, t.green].join()
     const next = rooms(t)
     this.town = t
     this.ripple = replay

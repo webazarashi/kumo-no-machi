@@ -109,7 +109,8 @@ const flora = [0x508e41, 0x86b335, 0x3b8349, 0xacc83d, 0x257156]
 
 export function build(t: Town, r: Room) {
   const parts: Part[] = []
-  const { x, y, z } = r
+  const { y, z } = r
+  const x = r.x + ((r.plot?.span ?? 1) - 1) * 0.5
   let rand = random(r.seed)
   const plants = random(r.seed ^ 10621)
   const pick = (a: number[]) => a[Math.floor(rand() * a.length)]
@@ -457,14 +458,62 @@ export function build(t: Town, r: Room) {
       mid = (front - back) / 2
     const width = W + (r.left ? 0.105 : -0.026) + (r.right ? 0.105 : -0.026)
     const shift = ((r.right ? 0.105 : -0.026) - (r.left ? 0.105 : -0.026)) / 2
-    const tower = r.headroom === 5 && r.left && r.right && z === 0 && !(r.aboveLeft || r.aboveRight)
+    const tower =
+      r.crown === 1 ||
+      (t.version !== 2 &&
+        r.headroom === 5 &&
+        r.left &&
+        r.right &&
+        z === 0 &&
+        !(r.aboveLeft || r.aboveRight))
     const flag = (h: number) => {
       post(0.01, h, 0.733, 0, 0.034, trim)
       put(Leaf, 0.01, h + 0.753, 0, 0.078, 0.092, 0.078, gold)
       box(0.211, h + 0.584, 0, 0.42, 0.215, 0.023, accent, Fabric, 0, Move.Flutter)
       box(0.211, h + 0.583, 0.015, 0.42, 0.045, 0.016, white, Fabric, 0, Move.Flutter)
     }
-    if (japan && !tower && r.seed % 5 === 2 && r.front) {
+    if (r.crown === 1 && port) {
+      box(0, 0.456, 0, W, 0.12, D, white, Rock)
+      for (let j = 0; j < 5; j++) {
+        const a = 0.98 - j * 0.07
+        put(Pole, 0, 0.69 + j * 0.351, 0, a, 0.36, a, j % 2 ? 0xec4b33 : white, Plaster)
+      }
+      put(Pole, 0, 2.28, 0, 1.17, 0.14, 1.17, trim)
+      for (let i = 0; i < 4; i++) {
+        angle = (i * PI) / 2
+        for (let j = 0; j < 2; j++)
+          box(0, 0.69 + j * 0.702, 0.49 - j * 0.07, 0.119, 0.205, 0.057, glass, Glass)
+      }
+      angle = 0
+      put(Pole, 0, 2.59, 0, 0.64, 0.5, 0.64, gold, Glow)
+      for (let j = 0; j < 8; j++) {
+        const a = (j * PI) / 4
+        post(Math.cos(a) * 0.34, 2.32, 0.55, Math.sin(a) * 0.34, 0.054, trim)
+      }
+      put(Spire, 0, 3, 0, 0.96, 0.391, 0.96, red, Tile)
+      post(0, 3.12, 0.42, 0, 0.038, trim)
+      return
+    }
+    if (r.crown === 1 && sand) {
+      box(0, 0.48, 0, W, 0.18, D, white, Soil)
+      box(0, 1.2, 0, 1, 1.31, 1, wall, Soil)
+      for (let i = 0; i < 4; i++) {
+        angle = (i * PI) / 2
+        for (const a of [-0.2, 0.2]) {
+          box(a, 1.3, 0.508, 0.19, 0.68, 0.03, glass, Glass)
+          put(Disc, a, 1.64, 0.508, 0.19, 0.19, 0.03, gold, Glow)
+        }
+      }
+      angle = 0
+      box(0, 1.91, 0, 1.2, 0.15, 1.2, trim, Wood)
+      box(0, 1.79, 0, 1.09, 0.117, 1.09, gold)
+      put(Pole, 0, 2.083, 0, 1.04, 0.231, 1.04, white, Soil)
+      put(Dome, 0, 2.17, 0, 1.17, 0.733, 1.17, 0x10a5a9, Tile)
+      post(0, 2.88, 0.4, 0, 0.039, gold)
+      put(Leaf, 0, 3.26, 0, 0.151, 0.19, 0.151, gold)
+      return
+    }
+    if (japan && !tower && r.seed % 5 === 2 && (r.front || r.crown)) {
       box(0, 0.444, 0, W, 0.097, D, wood, Wood)
       put(Spire, 0, 0.731, 0, width, 0.537, length, roof, Tile)
       box(0, 0.99, 0, 0.341, 0.109, 0.223, trim, Wood)
@@ -498,6 +547,7 @@ export function build(t: Town, r: Room) {
       }
       angle = 0
       box(0, 1.341, 0, 1.237, 0.142, 1.23, wood, Wood)
+      if (r.crown === 1) box(0, 1.397, 0, 1.317, 0.065, 1.321, gold)
       put(Spire, 0, 1.846, 0, 1.452, 0.932, 1.432, roof, Tile)
       flag(2.237)
       return
@@ -565,17 +615,470 @@ export function build(t: Town, r: Room) {
     } else if (rand() < 0.14 && z === 0) flag(0.506 + rise)
   }
 
+  function frontage(p: NonNullable<Room['plot']>) {
+    const { span, height, depth, court, steps, open } = p
+    const half = span * H
+    const u0 = -B,
+      edge = u0 + depth
+    const lane = u0 + p.lane,
+      floor = -0.391
+    const s = steps * Math.sign(z)
+    const paving = japan ? wood : port ? 0xffe4b5 : 0xd89c65
+    const stone = japan ? Wood : Rock
+    const turn = z > 0 ? 0 : PI
+    angle = turn
+    box(0, -0.449, u0 + depth / 2, half * 2, 0.115, depth, paving, stone)
+    box(0, -0.469, edge - 0.029, half * 2, 0.094, 0.083, japan ? trim : wall, stone)
+    // Brackets tie the outer street back to the central spine.
+    for (const j of [-1, 1]) {
+      const a = j * (half - 0.12)
+      box(a, -0.532, u0 + depth / 2, 0.082, 0.082, depth, trim, Wood)
+      angle = turn + PI / 2
+      beam(B, -0.805, -edge + 0.14, -0.52, a, 0.071, wood)
+      angle = turn
+    }
+    if (p.base) {
+      for (const j of [-1, 1]) {
+        const u = j * half * 0.68
+        angle = turn + PI / 2
+        beam(B, -1.04, -edge + 0.066, -0.53, u, 0.122, wood)
+        angle = turn
+      }
+      const rock = random(r.seed + 264)
+      for (let i = 0; i < 6 * span; i++) {
+        const h = 0.4 + rock() * 0.94
+        const d = (i % 2 ? 0.36 : 0.67) * depth
+        put(
+          Stone,
+          ((Math.floor(i / 2) + 0.51) * W) / 3 - half,
+          -0.46 - h * 0.5,
+          u0 + d,
+          0.65,
+          h,
+          depth * 0.72,
+          rock() < 0.5 ? 0x927364 : 0xb18c68,
+          Rock,
+        )
+      }
+    }
+    if (t.green && plants() < t.green * 0.064) {
+      const a = (plants() - 0.5) * half * 1.14
+      for (let j = -2; j <= 2; j++) {
+        const len = 0.061 + plants() * 0.32
+        put(
+          Leaf,
+          a + j * 0.106,
+          -0.499,
+          edge,
+          0.24 + plants() * 0.14,
+          0.23 + len * 0.35,
+          0.241,
+          flora[Math.floor(plants() * flora.length)],
+          Leaves,
+          0,
+          Move.Branch,
+        )
+        box(a + j * 0.106, -0.545 - len * 0.5, edge, 0.05, len, 0.045, foliage, Leaves)
+      }
+    }
+    phase = 1
+    if (s) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i - 4.5) * W * 0.1 * s
+        const b = floor + (i + 1) / 10
+        box(a, b - 0.074, lane, 0.128, 0.148, 0.46, paving, stone)
+        box(a, b - 0.013, lane, 0.142, 0.031, 0.484, port ? white : gold)
+        if (i % 2 === 0) post(a, b, 0.231, lane + 0.207, 0.042, trim)
+      }
+      for (const w of [lane + 0.197, lane - 0.196])
+        beam(-0.61 * s, floor - 0.105, 0.611 * s, floor + 0.9, w, 0.081, wood)
+      beam(-0.61 * s, floor + 0.29, 0.611 * s, floor + 1.29, lane + 0.207, 0.042, trim)
+    } else {
+      const side = rand() < 0.5 ? 1 : -1
+      if (!court && rand() < 0.62)
+        rail(-half + 0.045, half - 0.045, floor, edge - 0.031, port ? white : wood)
+      if (rand() < 0.63) person(0.1 * side, floor, lane)
+      if (!p.landing && plants() < t.green * 0.117)
+        plant((half - 0.139) * side, floor, edge - 0.148, 0.33)
+      if (!p.landing && japan && height > 1 && rand() < 0.48) {
+        post(-side * (half - 0.104), floor, 0.8, edge - 0.09, 0.048, trim)
+        box(-side * (half - 0.208), 0.393, edge - 0.09, 0.28, 0.049, 0.05, wood)
+        lantern(-side * (half - 0.29), 0.39, edge - 0.09)
+      }
+      if (height > 1 && !p.landing && r.seed % 5 === 1) {
+        for (const d of [-1, 1])
+          post(d * (half - 0.064), floor, 1.17, edge - 0.049, 0.05, port ? white : wood)
+        box(0, 0.782, edge - 0.049, half * 2, 0.044, 0.051, trim)
+        if (japan) for (let i = -1; i <= 1; i++) lantern(i * half * 0.59, 0.79, edge - 0.049)
+        else if (sand)
+          for (let i = -3; i <= 3; i++)
+            box(
+              (half * i) / 3.5,
+              0.782,
+              edge - 0.263,
+              half / 3.46,
+              0.042,
+              0.48,
+              i % 2 ? accent : gold,
+              Fabric,
+            )
+        else
+          for (let i = -2; i <= 2; i++)
+            box(
+              (i * half) / 3,
+              0.675,
+              edge - 0.049,
+              half * 0.23,
+              0.221,
+              0.032,
+              i % 2 ? white : accent,
+              Fabric,
+              0,
+              Move.Flutter,
+            )
+      }
+    }
+    const limit = height - (open ? 0 : 0.59)
+    const reach = Math.max(0.46, p.lane - 0.59 - rand() * 0.33)
+    const front = u0 + reach,
+      mid = u0 + reach / 2
+    // Windows behind a lower roof, a covered market or a courtyard.
+    function arcade(start: number) {
+      phase = 2
+      if (start < height)
+        for (const d of [-1, 1])
+          post(d * (half - 0.12), floor, height - 0.12, u0 + 0.023, 0.068, japan ? trim : paving)
+      for (let j = start; j < height; j++) {
+        const b = floor + j
+        for (let i = 0; i < span; i++) {
+          const a = W * (i - (span - 1) * 0.5)
+          box(a, b + 0.438, u0 + 0.023, 1.031, 0.682, 0.059, stud, Wood)
+          for (let k = -1; k <= 1; k++) {
+            const lit = rand() < 0.35
+            box(
+              a + k * 0.31,
+              b + 0.445,
+              u0 + 0.069,
+              0.274,
+              0.55,
+              0.05,
+              lit ? gold : glass,
+              lit ? Glow : Glass,
+            )
+          }
+          box(a, b + 0.772, u0 + 0.106, 1.172, 0.075, 0.239, roof, Tile)
+          box(a, b + 0.345, u0 + 0.11, 1.052, 0.024, 0.053, stud, Wood)
+        }
+      }
+    }
+    const stud = port ? pick([0x2294be, 0x275698, 0x26a099]) : sand ? trim : pick([wood, trim, 0x994831])
+    if (court) {
+      arcade(0)
+      const garden = p.lane - 0.36
+      const mid = u0 + garden * 0.5 + 0.091
+      if (p.market) {
+        for (const i of [-1, 1]) post(i * 0.46, floor, 0.93, mid, 0.059)
+        box(0, -0.19, mid, 1.037, 0.41, 0.43, wood, Wood)
+        box(0, 0.035, mid, 1.067, 0.064, 0.491, paving, stone)
+        phase = 3
+        for (let i = -4; i <= 4; i++) {
+          box(i * 0.128, 0.52, mid, 0.13, 0.089, 0.68, i % 2 ? white : accent, Fabric)
+          put(Leaf, i * 0.104, 0.138, mid, 0.125, 0.132, 0.125, pick([gold, accent, foliage]))
+        }
+      } else {
+        box(0, floor + 0.088, mid, 1.05, 0.177, garden - 0.192, paving, stone)
+        phase = 3
+        const treeH = Math.min(1.26, (limit - 0.18) / (port ? 1.56 : 1.22), garden)
+        if (t.green > 0 && treeH > 0.43) plant(0, floor + 0.17, mid, treeH, true)
+        else box(0, floor + 0.196, mid, 0.852, 0.051, garden - 0.302, sand ? 0x27a9ac : foliage)
+      }
+      return
+    }
+    const gap = 0.084 + rand() * (port ? 0.197 : 0.159)
+    const width = half * 2 - gap * 2
+    const cap = Math.min(sand ? 0.31 : 0.51, 0.235 + rand() * 0.312)
+    const available = limit - cap
+    const floors = Math.max(1, Math.round((available - 0.2) / (0.83 + rand() * 0.37)))
+    const unit = Math.min(1.28, available / floors) * (0.76 + rand() * 0.23)
+    const eave = floor + unit * floors
+    const side = rand() < 0.5 ? -1 : 1
+    const shop = !s && rand() < 0.52
+    arcade(Math.ceil(eave - floor + cap))
+    const first = parts.length
+    phase = 1
+    box(0, (eave + floor) * 0.5, mid, width, eave - floor, reach, wall, finish)
+    phase = 2
+    const upright = japan || rand() < 0.27
+    if (upright)
+      for (const i of [-1, 1]) post(i * (width / 2 - 0.032), floor, eave - floor, front, 0.072, stud)
+    // A single facade spans all floors and, on level streets, multiple lots.
+    const bays = span === 2 ? 3 + (r.seed % 2) : width < 0.88 || rand() < 0.46 ? 1 : 2
+    const spacing = (width - 0.12) / bays
+    const pane = Math.min(0.65, spacing * (sand ? 0.48 : port ? 0.53 : 0.78))
+    for (let i = 0; i < floors; i++) {
+      const b = floor + i * unit
+      if (japan || (port && i === 0))
+        box(0, b + unit - 0.043, front, width, 0.089, 0.115, japan ? stud : white, Wood)
+      const patio = i > 0 && rand() < 0.56
+      for (let j = 0; j < bays; j++) {
+        const u = (j - (bays - 1) * 0.5) * spacing
+        const door = (patio || i === 0) && j === (side > 0 ? bays - 1 : 0)
+        const low = b + (door ? 0.041 : unit * 0.291)
+        const top = b + unit * (japan ? 0.782 : 0.643)
+        const h = top - low,
+          v = (low + top) * 0.5
+        const light = rand() < 0.57
+        phase = 2
+        box(u, v, front + 0.014, pane + 0.058, h + 0.046, 0.045, stud, Wood)
+        if (!japan) {
+          put(Disc, u, top, front + 0.022, pane + 0.058, pane * 0.722 + 0.04, 0.045, stud)
+          put(Disc, u, top, front + 0.047, pane, pane * 0.722, 0.022, glass, Glass)
+        }
+        phase = light ? 4 : 3
+        box(u, v, front + 0.049, pane, h, 0.027, light ? gold : glass, light ? Glow : Glass)
+        phase = 3
+        if (port)
+          for (const d of [-1, 1])
+            box(u + d * (pane * 0.5 + 0.071), v, front + 0.029, 0.079, h, 0.061, stud, Wood)
+        if (japan || (!sand && pane > 0.31)) {
+          post(u, low, h, front + 0.069, 0.026, port ? white : stud)
+          if (japan && pane > 0.44)
+            for (const d of [-1, 1]) post(u + (d * pane) / 4, low, h, front + 0.069, 0.02, stud)
+          box(u, top - h * 0.315, front + 0.071, pane, 0.035, 0.034, port ? white : stud)
+        }
+        box(u, low - 0.02, front + 0.049, pane + 0.1, 0.053, 0.157, port ? white : stud, Wood)
+      }
+      if (patio) {
+        box(0, b, front + 0.118, width, 0.079, 0.32, port ? white : wood, stone)
+        rail(-width * 0.46, width * 0.46, b + 0.031, front + 0.254, port ? white : stud)
+        if (plants() < t.green * 0.115) {
+          plant(side * width * 0.3, b + 0.037, front + 0.159, 0.321)
+          if (span > 1) plant(-side * width * 0.3, b + 0.037, front + 0.159, 0.38)
+        }
+      } else if (i > 0 && rand() < 0.31) {
+        for (const d of [-1, 1])
+          box(d * width * 0.401, b + unit * 0.81, front + 0.109, 0.033, 0.032, 0.26, stud)
+        box(0, b + unit * 0.81, front + 0.218, width * 0.828, 0.023, 0.024, trim)
+        for (let k = -1; k <= 1; k++)
+          box(
+            k * width * 0.257,
+            b + unit * 0.81 - 0.126,
+            front + 0.218,
+            width * 0.21,
+            0.254,
+            0.031,
+            pick([red, white, 0x22a2b5, gold]),
+            Fabric,
+            0,
+            Move.Flutter,
+          )
+      }
+      if (japan && i > 0 && rand() < 0.61) {
+        box(0, b + unit - 0.05, front + 0.121, width + 0.067, 0.061, 0.263, roof, Tile)
+        box(0, b + unit - 0.089, front + 0.236, width + 0.061, 0.04, 0.049, trim, Wood)
+      }
+      if (shop && i === 0) {
+        const awning = pick([accent, 0xe58622, 0x1b9083])
+        for (let j = 0; j < 7; j++) {
+          const a = (width * (j - 3)) / 7
+          box(
+            a,
+            b + unit * 0.788,
+            front + 0.165,
+            width / 7 + 0.001,
+            0.087,
+            0.349,
+            j % 2 ? white : awning,
+            Fabric,
+          )
+          box(
+            a,
+            b + unit * 0.788 - 0.063,
+            front + 0.325,
+            width / 7 + 0.001,
+            0.105,
+            0.04,
+            j % 2 ? white : awning,
+            Fabric,
+            0,
+            Move.Flutter,
+          )
+        }
+        if (japan) lantern(-side * width * 0.34, b + unit * 0.788 - 0.039, front + 0.199)
+      } else if (i === 0 && japan && !s) {
+        box(side * (width / 2 - 0.18), b + 0.161, front + 0.115, 0.307, 0.235, 0.238, 0xcfdacb, Rust)
+        put(
+          Disc,
+          side * (width / 2 - 0.18),
+          b + 0.161,
+          front + 0.237,
+          0.181,
+          0.181,
+          0.028,
+          0x546369,
+          Fan,
+        )
+      }
+    }
+    if (japan && floors > 1 && rand() < 0.42 && !s) {
+      const a = side * (width / 2 - 0.081)
+      box(a, eave - 0.082, front + 0.19, 0.047, 0.059, 0.416, trim)
+      box(a, eave - 0.5, front + 0.355, 0.247, 0.791, 0.102, trim)
+      box(a, eave - 0.5, front + 0.418, 0.195, 0.726, 0.034, pick([red, 0x118677]), Sign)
+    }
+    for (const d of [-1, 1]) {
+      angle = turn + (d * PI) / 2
+      for (let j = 0; j < floors; j++) {
+        box(
+          -d * mid,
+          floor + unit * (j + 0.52),
+          width * 0.5,
+          reach * 0.54,
+          unit * 0.44,
+          0.054,
+          stud,
+          Wood,
+        )
+        box(
+          -d * mid,
+          floor + unit * (j + 0.52),
+          width * 0.5 + 0.04,
+          reach * 0.54 - 0.05,
+          unit * 0.44 - 0.051,
+          0.034,
+          glass,
+          Glass,
+        )
+        if ((d * z > 0 ? 2 : 1) & p.exposed)
+          for (const i of [-1, 1])
+            post(
+              -d * mid + reach * i * 0.116,
+              floor + unit * (j + 0.3),
+              unit * 0.446,
+              width / 2 + 0.071,
+              0.028,
+              stud,
+            )
+      }
+    }
+    angle = turn
+    phase = 2
+    box(0, eave, mid, width + 0.052, 0.082, reach + 0.026, sand ? wall : stud, stone)
+    if (sand || (port && rand() < 0.36)) {
+      for (const d of [-1, 1]) {
+        box(0, eave + 0.087, mid + d * (reach / 2 - 0.043), width, 0.154, 0.092, wall, finish)
+        box(d * (width / 2 - 0.041), eave + 0.087, mid, 0.087, 0.154, reach, wall, finish)
+      }
+      if (sand)
+        for (let i = 0; i < 5; i++)
+          box(width * (i - 2) * 0.19, eave - 0.091, front + 0.042, 0.068, 0.068, 0.157, wood, Wood)
+      const room = limit - (eave - floor)
+      if (sand && room > 0.42 && rand() < 0.52) {
+        const a = Math.min(width, reach) * 0.76
+        put(Dome, 0, eave + 0.038, mid, a, Math.min(room - 0.04, 0.424), a, roof, Tile)
+      } else if (t.green && room > 0.49)
+        plant(0, eave + 0.031, mid, Math.min(0.78, room * 0.58, width * 0.65, reach * 0.65), room > 0.81)
+    } else if (japan && rand() < 0.34) {
+      put(Spire, 0, eave + cap / 2, mid + 0.052, width + 0.125, cap, reach + 0.114, roof, Tile)
+      box(0, eave + cap, mid, 0.21, 0.075, 0.226, trim)
+    } else {
+      const across = span === 2 || rand() < 0.36
+      const w = across ? reach : width,
+        l = across ? width : reach
+      const center = across ? 0 : mid
+      const offset = across ? -mid : 0
+      angle = turn + (across ? PI / 2 : 0)
+      put(Gable, offset, eave + cap / 2, center, w, cap, l, wall, finish)
+      for (const d of [-1, 1]) {
+        const slope = -d * Math.atan2(cap, w / 2)
+        box(
+          offset + (d * w) / 4,
+          eave + cap / 2 + 0.027,
+          center,
+          Math.hypot(w / 2, cap) + 0.083,
+          0.094,
+          l + 0.11,
+          roof,
+          Tile,
+          slope,
+        )
+        box(
+          offset + (d * w) / 4,
+          eave + cap / 2,
+          center + l / 2 + 0.059,
+          Math.hypot(w / 2, cap) + 0.085,
+          0.054,
+          0.053,
+          port ? white : gold,
+          Wood,
+          slope,
+        )
+      }
+      box(offset, eave + cap + 0.067, center, 0.111, 0.098, l + 0.128, roof, Tile)
+      if (japan && !across) post(0, eave, cap, front + 0.021, 0.045, wood)
+      if (port && limit - (eave - floor + cap) > 0.314) {
+        box(offset, eave + cap + 0.099, center - l * 0.25, 0.149, 0.34, 0.152, white, Plaster)
+        box(offset, eave + cap + 0.255, center - l * 0.25, 0.206, 0.085, 0.217, roof, Tile)
+      }
+    }
+    // Yaw the entire house, including its joinery, within its own setback.
+    if (gap > 0.15 && span === 1 && reach + 0.65 < p.lane) {
+      const yaw = side * Math.min(0.18, (gap - 0.082) / (reach / 2 + 0.45))
+      const c = Math.cos(yaw),
+        sn = Math.sin(yaw)
+      for (let i = first; i < parts.length; i++) {
+        const a = parts[i],
+          u = a.pos[0] - x * W,
+          w = a.pos[2] - z * (D + mid)
+        a.pos[0] = x * W + c * u + sn * w
+        a.pos[2] = z * (D + mid) + c * w - sn * u + z * 0.083
+        a.yaw += yaw
+      }
+    }
+  }
+
+  if (r.plot) {
+    frontage(r.plot)
+    return parts
+  }
+
   if (r.bridge) {
     bridge()
     return parts
   }
   base()
   phase = 1
+  if (r.loggia) {
+    for (const d of [-1, 1])
+      for (const i of [-1, 1]) post(d * 0.565, -0.409, 0.89, i * 0.55, 0.101, sand ? wall : wood)
+    box(0, 0.435, 0, W, 0.13, D, japan ? trim : wall, japan ? Wood : finish)
+    phase = 2
+    for (const d of [-1, 1]) {
+      if (d > 0 ? r.front : r.back) rail(-0.538, 0.538, -0.406, 0.553 * d, port ? white : wood)
+      if (d > 0 ? r.right : r.left) {
+        angle = PI / 2
+        rail(-0.54, 0.54, -0.406, 0.565 * d, port ? white : wood)
+        angle = 0
+      }
+    }
+    phase = 3
+    if (t.green) plant(0.247, -0.401, 0, port ? 0.49 : 0.596, true)
+    lantern(-0.32, 0.38, 0)
+    person(-0.171, -0.396, r.front ? 0.273 : -0.273)
+    return parts
+  }
   box(0, 0.003, 0, W - 0.006, 0.832, D - 0.006, wall, finish)
   phase = 2
   if (!r.top) box(0, 0.453, 0, W, 0.094, D, wood, Wood)
   else if (r.headroom < 3) box(0, 0.466, 0, W, 0.109, D, roof, Tile)
-  else if (r.stairs || r.terrace || (z !== 0 && rand() < 0.35) || (rand() < 0.14 && !r.left && !r.right))
+  else if (r.crown === 1) roofTop()
+  else if (
+    r.crown === 2 ||
+    r.stairs ||
+    r.terrace ||
+    (z !== 0 && rand() < 0.35) ||
+    (rand() < 0.14 && !r.left && !r.right)
+  )
     roofGarden()
   else roofTop()
   if (r.front) face(0, r.left, r.right)

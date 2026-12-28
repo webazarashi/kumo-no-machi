@@ -261,14 +261,14 @@ export function controls(g: Game) {
         pop()
       }
     } else if (act === 'shuffle') {
-      g.change({ seed: crypto.getRandomValues(new Uint32Array(1))[0] }, true)
+      g.change({ version: 2, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, true)
       if (g.sound) {
         unlock()
         pop()
       }
     } else if (act === 'empty') {
       g.mode = 'draw'
-      g.change({ mask: new Set() }, false, true)
+      g.change({ version: 2, mask: new Set() }, false, true)
     } else if (act === 'home') g.resetView()
     else if (act === 'low') {
       g.low = !g.low
