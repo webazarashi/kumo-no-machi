@@ -111,6 +111,29 @@ test('煙を除く全ての部品が土台から接触をたどれる', () => {
 })
 
 describe('共有と上限', () => {
+  test('初版で作った共有 URL から同じ区画と 5877 部品が復元される', () => {
+    const url = new URL(
+      'https://kumo-no-machi.proto-jp.workers.dev/#EQRXAAAerYlTAV4CXQJdAl0EWwZaBlsEXQIf',
+    )
+    const code = url.hash.slice(1)
+    const town = decode(code)!
+    expect(town).toEqual({
+      seed: 7853,
+      place: 0,
+      time: 1,
+      style: 0,
+      green: 7,
+      age: 4,
+      light: 5,
+      mask: new Set([
+        594, 595, 625, 626, 627, 656, 657, 658, 687, 688, 689, 718, 719, 720, 721, 722, 749, 750, 751,
+        752, 753, 754, 755, 781, 782, 783, 784, 785, 786, 787, 814, 815, 816, 817, 818, 847, 848, 849,
+        880,
+      ]),
+    })
+    expect(parts(town)).toHaveLength(5877)
+    expect(encode(town)).toBe(code)
+  })
   test('空、輪、最大の種、異なる画風を往復する', () => {
     for (const t of [
       starter(),

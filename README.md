@@ -13,6 +13,13 @@
 - 「別の街」で輪郭を残したまま建物が変わります。メニューの「ずらす」で輪郭の中の配置を区画ごとに動かせます。視点を戻すには「正面に戻す」を使います。
 - メニューの「設定」で筆の太さ、建物の表示倍率、低電力モードを変えられます。
 
+## 全画面表示
+
+空はブラウザが使える領域いっぱいに描き、操作部と文字には安全な余白を取ります。[Android Chrome などの対応ブラウザ](https://web.dev/articles/fullscreen)では、最初のタップまたは一筆を終えたときに全画面を一度だけ要求します。断った場合もそのまま遊べます。解除後に戻すには「メニュー」→「設定」→「全画面」を使います。切り替えは API が使える場合だけ表示します。
+
+- **iPhone Safari**　[Safari 16.4 の公式記録](https://developer.apple.com/documentation/safari-release-notes/safari-16_4-release-notes)で Fullscreen API 対応が明記されたのは macOS と iPadOS です。[iPhone の一般要素への対応要望](https://bugs.webkit.org/show_bug.cgi?id=206854)は未解決です。機能を検出できなければブラウザのバーは残ります。
+- **ホーム画面**　追加したアイコンから、縦向きの fullscreen、次に standalone を希望します。[iOS のホーム画面の Web アプリ](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)はブラウザとは独立して起動します。OS のステータスバーなどが残ることがあります。
+
 ## 保存と共有
 
 編集後の街と、メニューから個別に保存した街は、この端末の同じブラウザの localStorage に残ります。サイトデータを消す前に必要な街のリンクを控えてください。「読み込む」から最初の街も開けます。
@@ -37,11 +44,15 @@ pnpm run build
 pnpm run preview
 ```
 
-Cloudflare 用の静的ファイル確認はビルド後に `cf deploy ./dist --dry-run` を実行します。
+プレビュー中に別の端末で `bash tests/display.sh` を実行すると、agent-browser と jq で初版の共有リンク、表示寸法、全画面の切り替え、アイコンとエラーの有無を確認できます。公開版は引数に公開 URL を指定します。Cloudflare 用の静的ファイル確認はビルド後に `cf deploy ./dist --dry-run` を実行します。
 
 ### LINE ミニアプリ
 
 通常の起動に ID は不要です。LINE 共有を有効にする場合は `.env.local` に `VITE_LIFF_ID` を設定してビルドします。共有時にだけ LIFF を読み込み、LINE 内で利用可能なら shareTargetPicker を開きます。明示的なログインやプロフィール取得は行いません。LINE 側の設定と実機検証は未実施です。
+
+- LINE Developers コンソールのエンドポイント URL は `https://kumo-no-machi.proto-jp.workers.dev/` です。[LINE ミニアプリは Full 固定](https://developers.line.biz/ja/docs/line-mini-app/discover/introduction/)で、モジュールモードは選べません。[ヘッダーやその一部を隠すこともできません](https://developers.line.biz/ja/docs/line-mini-app/discover/ui-components/)。
+- [LINE ログインの通常の LIFF アプリ](https://developers.line.biz/ja/docs/liff/registering-liff-apps/)では「LIFF」の「サイズ」で Full を選びます。Full のときだけ設定できるモジュールモードで隠せるのはアクションボタンです。
+- [LIFF URL で開く LIFF ブラウザと、トークから通常の URL で開く LINE 内ブラウザ](https://developers.line.biz/ja/docs/liff/differences-between-liff-browser-and-line-in-app-browser/)は別です。どちらも公式資料から `requestFullscreen()` の動作保証は確認できません。アプリから LINE のヘッダーや表示サイズは変更しません。
 
 ## 実装
 

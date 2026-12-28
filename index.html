@@ -7,6 +7,13 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <title>雲のまち</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="雲のまち" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="雲のまちは、指で空をなぞると、描いた形に沿って街が育つ縦画面の街づくりゲームです。" />
     <link rel="canonical" href="https://kumo-no-machi.proto-jp.workers.dev/" />
     <meta property="og:title" content="雲のまち" />
@@ -19,7 +26,6 @@
       <canvas id="air" aria-hidden="true"></canvas>
       <div id="ui"></div>
       <div id="status" role="status"></div>
-      <div id="portrait">縦向きで遊んでください</div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

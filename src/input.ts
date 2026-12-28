@@ -48,7 +48,10 @@ export class Fingers {
 export function bind(canvas: HTMLCanvasElement, fingers: Fingers, unlock: () => void) {
   function point(e: PointerEvent) {
     const r = canvas.getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top }
+    return {
+      x: ((e.clientX - r.left) * canvas.clientWidth) / r.width,
+      y: ((e.clientY - r.top) * canvas.clientHeight) / r.height,
+    }
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0) return

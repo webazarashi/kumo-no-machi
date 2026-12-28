@@ -1,4 +1,5 @@
-import { type Frame, fit, layout, orient, hit } from './view'
+import { type Frame, fit, layout, orient, hit, resizeView } from './view'
+import { measureViewport, watchViewport } from './viewport'
 import { W, clamp, dab, joinStart, shifted, encode, decode, type Town } from './town'
 import { bind, Fingers, type XY, type Action } from './input'
 import { Growth, phases } from './growth'
@@ -12,11 +13,11 @@ export type Mode = 'draw' | 'erase' | 'turn' | 'move'
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const sky = document.querySelector<HTMLCanvasElement>('#sky')!
 const air = document.querySelector<HTMLCanvasElement>('#air')!
-const size = () => [sky.clientWidth, sky.clientHeight] as const
 
 export class Game {
   town = initial()
-  view = fit(this.town, ...size())
+  private area = measureViewport()
+  view = fit(this.town, ...this.area.size)
   mode: Mode = 'draw'
   brush = 1.12
   sound = read('sound') !== 'off'
@@ -100,9 +101,21 @@ export class Game {
       this.activate()
       this.notice('描画が戻りました')
     })
-    window.addEventListener('resize', () => {
-      this.fingers.reset()
-      if (this.pristineView) this.view = fit(this.town, ...size())
+    watchViewport(() => {
+      if (document.hidden) return
+      const before = this.area
+      const after = measureViewport()
+      this.area = after
+      const active = this.fingers.active
+      if (this.pristineView && !active.size) this.view = fit(this.town, ...after.size)
+      else resizeView(this.view, before, after, active.values().next().value)
+      if (active.size) {
+        if (this.startView !== this.view) resizeView(this.startView, before, after)
+        for (const p of new Set([...active.values(), this.prev])) {
+          p.x += before.x - after.x
+          p.y += before.y - after.y
+        }
+      }
       this.activate()
     })
     window.addEventListener('hashchange', () => {
@@ -132,7 +145,7 @@ export class Game {
   }
   resetView(front = true) {
     this.pristineView = !front
-    this.view = fit(this.town, ...size())
+    this.view = fit(this.town, ...this.area.size)
     if (front) {
       this.view.x /= Math.cos(this.view.yaw)
       this.view.yaw = 0
@@ -144,16 +157,25 @@ export class Game {
   private rotate(yaw: number, pitch: number) {
     this.pristineView = false
     const v = this.view
-    orient(v, this.town, layout(v, ...size()).scale, v.yaw + yaw, clamp(v.pitch + pitch, -0.48, 1))
+    orient(
+      v,
+      this.town,
+      layout(v, ...this.area.size).scale,
+      v.yaw + yaw,
+      clamp(v.pitch + pitch, -0.48, 1),
+    )
+  }
+  setZoom(zoom: number) {
+    this.pristineView = false
+    this.view.zoom = zoom
   }
   private zoomAt(ratio: number, x: number, y: number) {
-    this.pristineView = false
     const v = this.view,
-      f = layout(v, ...size())
+      f = layout(v, ...this.area.size)
     const zoom = clamp(v.zoom * ratio, 0.18, 3.4)
     v.x += (x - f.cx) * (1 - zoom / v.zoom)
     v.y += (y - f.cy) * (1 - zoom / v.zoom)
-    v.zoom = zoom
+    this.setZoom(zoom)
     this.activate()
   }
   history(reverse = false) {
@@ -202,7 +224,7 @@ export class Game {
   private paint(p: XY) {
     this.pristineView = false
     const v = this.view,
-      { cx, cy, scale } = layout(v, ...size())
+      { cx, cy, scale } = layout(v, ...this.area.size)
     const u = (p.x - cx) / scale,
       h = (cy - p.y) / scale
     const c = Math.cos(v.yaw),
@@ -273,7 +295,7 @@ export class Game {
     }
     const dx = p.x - this.prev.x,
       dy = p.y - this.prev.y
-    const f = layout(this.view, ...size())
+    const f = layout(this.view, ...this.area.size)
     if (this.mode === 'turn') {
       this.rotate(-dx * 0.011, dy * 0.006)
     } else if (this.mode === 'move') {
@@ -294,7 +316,7 @@ export class Game {
     const { age, style, light } = this.town
     return {
       ...this.view,
-      ...layout(this.view, ...size()),
+      ...layout(this.view, ...this.area.size),
       age,
       style,
       light,
@@ -328,7 +350,7 @@ export class Game {
   }
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop)
-    if (this.lost || document.hidden || sky.clientWidth === 0 || sky.clientHeight < 280) return
+    if (this.lost || document.hidden || !this.area.size[0] || !this.area.size[1]) return
     const reduced = motion.matches
     const active =
       this.play || this.fingers.active.size || now < this.wake || !this.ready || !!this.sample

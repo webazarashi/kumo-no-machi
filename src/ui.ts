@@ -3,6 +3,7 @@ import { DEBUG, Game, type Mode } from './game'
 import { decode, encode, starter } from './town'
 import { read, write, save, saved, removeSlot, send, shareUrl, liffId } from './storage'
 import { pop, unlock } from './sound'
+import { fullscreen } from './fullscreen'
 
 const places = ['夕凪横丁', '白壁の港', '砂の都'],
   times = ['朝', '昼', '夕暮れ', '夜']
@@ -29,6 +30,16 @@ function slider(key: string, label: string, value: number, min = 0, max = 10, st
 
 export function controls(g: Game) {
   const ui = document.querySelector('#ui')!
+  const screen = fullscreen(document, matchMedia('(display-mode: fullscreen)').matches)
+  if (screen) {
+    // Touch activation arrives on pointerup, after the canvas has committed the stroke.
+    document.querySelector<HTMLCanvasElement>('#sky')!.addEventListener('pointerup', (e) => {
+      if (e.isTrusted && e.isPrimary && e.button === 0) void screen.first()
+    })
+    document.addEventListener('fullscreenchange', () => {
+      if (g.panel === 'settings') refresh()
+    })
+  }
   let timer = 0,
     photo: HTMLCanvasElement | undefined,
     removeIndex = 0
@@ -76,6 +87,15 @@ export function controls(g: Game) {
         return (
           slider('brush', '筆の太さ', g.brush, 0.4, 2.3, 0.04) +
           slider('zoom', '建物の大きさ', g.view.zoom, 0.18, 3.4, 0.02) +
+          (screen
+            ? button(
+                'fullscreen',
+                '全画面　' + (screen.active ? 'オン' : 'オフ'),
+                '',
+                'text',
+                `aria-pressed="${screen.active}"`,
+              )
+            : '') +
           button(
             'low',
             '低電力モード　' + (g.low ? 'オン' : 'オフ'),
@@ -286,6 +306,11 @@ export function controls(g: Game) {
   }
   ui.addEventListener('click', (e) => {
     const id = (e.target as Element).closest('button')?.dataset.action
+    if (id === 'fullscreen') {
+      void screen?.toggle()
+      return
+    }
+    if (id && e.isTrusted) void screen?.first()
     if (id)
       void action(id).catch((e) => {
         if ((e as Error).name !== 'AbortError') g.notice('操作できませんでした')
@@ -299,7 +324,7 @@ export function controls(g: Game) {
     const val = input.valueAsNumber
     if (!before) before = encode(g.town)
     if (key === 'brush') g.brush = val
-    if (key === 'zoom') g.view.zoom = val
+    if (key === 'zoom') g.setZoom(val)
     if (key === 'light' || key === 'age' || key === 'green') {
       g.town[key] = val
       if (key === 'green') g.rebuild()

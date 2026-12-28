@@ -44,6 +44,21 @@ export function layout(v: View, w: number, h: number) {
     scale: screenSize(w, h) * v.zoom,
   }
 }
+type Area = { x: number; y: number; size: readonly [number, number] }
+
+export function resizeView(v: View, before: Area, after: Area, finger?: { x: number; y: number }) {
+  const from = layout(v, ...before.size)
+  const to = layout(v, ...after.size)
+  const ratio = to.scale / from.scale
+  if (finger) {
+    // Keep the same world point under a held finger even if the browser bars move.
+    v.x += finger.x + before.x - after.x - to.cx - (finger.x - from.cx) * ratio
+    v.y += finger.y + before.y - after.y - to.cy - (finger.y - from.cy) * ratio
+  } else {
+    v.x *= ratio
+    v.y *= ratio
+  }
+}
 export function fit(t: Town, w: number, h: number) {
   const v = home()
   if (!t.mask.size) return v
